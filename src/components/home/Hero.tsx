@@ -29,7 +29,7 @@ export function Hero() {
       <div className="absolute inset-0 -z-10 mask-fade-y">
         <HeroField className="absolute inset-0 h-full w-full" />
         {/* Quiet the field behind the headline so the type stays crisp. */}
-        <div className="absolute inset-0 bg-[radial-gradient(55%_60%_at_18%_62%,rgba(8,9,11,0.92),rgba(8,9,11,0.35)_55%,transparent_75%)]" />
+        <div className="absolute inset-0 bg-[radial-gradient(90%_45%_at_35%_78%,rgba(8,9,11,0.85),rgba(8,9,11,0.3)_60%,transparent_80%)] md:bg-[radial-gradient(55%_60%_at_18%_62%,rgba(8,9,11,0.92),rgba(8,9,11,0.35)_55%,transparent_75%)]" />
       </div>
       <div className="pointer-events-none absolute inset-x-0 bottom-0 -z-10 h-40 bg-gradient-to-b from-transparent to-bg" />
 

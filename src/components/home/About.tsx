@@ -1,6 +1,6 @@
-import Image from "next/image";
 import { SectionHeading } from "@/components/ui/SectionHeading";
 import { Reveal } from "@/components/motion/Reveal";
+import { ProfilePhoto } from "./ProfilePhoto";
 
 const facts = [
   { term: "Focus", detail: "Web applications, AI systems, automation and internal tools." },
@@ -14,13 +14,7 @@ export function About() {
       <div className="grid gap-12 lg:grid-cols-12 lg:gap-10">
         <Reveal className="lg:col-span-5" as="figure">
           <div className="group relative aspect-[4/5] w-full max-w-[26rem] overflow-hidden rounded-[var(--radius-lg)] border border-line-2 bg-surface">
-            <Image
-              src="/profile-1400.webp"
-              alt="Luv Patel"
-              fill
-              sizes="(max-width: 1024px) 90vw, 36vw"
-              className="object-cover grayscale contrast-[1.06] transition-[filter] duration-700 ease-out-quart group-hover:grayscale-0"
-            />
+            <ProfilePhoto className="grayscale contrast-[1.06] transition-[filter] duration-700 ease-out-quart group-hover:grayscale-0" />
             {/* Tone the photo into the palette */}
             <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(8,9,11,0)_40%,rgba(8,9,11,0.75)_100%)]" aria-hidden="true" />
             <div className="absolute inset-0 mix-blend-color bg-[color-mix(in_oklab,var(--color-accent)_18%,transparent)] opacity-40 transition-opacity duration-700 group-hover:opacity-0" aria-hidden="true" />

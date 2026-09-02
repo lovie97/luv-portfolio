@@ -38,7 +38,7 @@ export function HeroField({ className }: { className?: string }) {
     const coarse = window.matchMedia("(pointer: coarse)").matches;
     const lowPower = coarse || (navigator.hardwareConcurrency ?? 8) <= 4;
     const frameInterval = lowPower ? 1000 / 30 : 0;
-    const R = lowPower ? 150 : 220;
+    let R = 220;
 
     let w = 0;
     let h = 0;
@@ -56,6 +56,8 @@ export function HeroField({ className }: { className?: string }) {
     let nodeCount = 0;
 
     const pointer = { x: -1e4, y: -1e4, tx: -1e4, ty: -1e4, active: false, last: -1e4 };
+    // 0 at the top of the page → 1 once the hero has scrolled ~60% away. Adds order everywhere.
+    let scrollOrder = 0;
     const t0 = performance.now();
     let raf = 0;
     let lastFrame = 0;
@@ -94,7 +96,9 @@ export function HeroField({ className }: { className?: string }) {
       canvas!.style.width = `${w}px`;
       canvas!.style.height = `${h}px`;
       ctx!.setTransform(dpr, 0, 0, dpr, 0, 0);
-      spacing = w < 640 ? 34 : w < 1024 ? 30 : 27;
+      spacing = w < 640 ? 32 : w < 1024 ? 30 : 27;
+      // Bloom radius: fixed on desktop, proportional on small screens so it reads at phone scale.
+      R = coarse ? Math.max(150, Math.min(w, h) * 0.42) : 220;
       cols = Math.ceil(w / spacing) + 1;
       rows = Math.ceil(h / spacing) + 1;
       allocate();
@@ -104,7 +108,7 @@ export function HeroField({ className }: { className?: string }) {
     function draw(t: number, still: boolean) {
       // Scanner / pointer position.
       if (!still) {
-        const idle = t - pointer.last > 2.5;
+        const idle = t - pointer.last > (coarse ? 4.5 : 2.5);
         if (idle || !pointer.active) {
           pointer.tx = w * (0.5 + 0.4 * Math.sin(t * 0.21));
           pointer.ty = h * (0.52 + 0.3 * Math.cos(t * 0.17 + 1));
@@ -129,7 +133,7 @@ export function HeroField({ className }: { className?: string }) {
         const base = smoothstep(0.02, 0.92, nx * 0.7 + ny * 0.42 - 0.08);
         // Intro sweep from the left over ~2.2s.
         const sweep = still ? 1 : smoothstep(nx - 0.28, nx + 0.04, (t - 0.25) / 2.2);
-        let o = base * sweep;
+        let o = base * sweep + scrollOrder * (0.35 + 0.65 * (1 - base));
 
         if (!still) {
           const dx = x - pointer.x;
@@ -181,7 +185,7 @@ export function HeroField({ className }: { className?: string }) {
       for (let b = 0; b < BUCKETS; b++) {
         const count = inkCounts[b];
         if (!count) continue;
-        const alpha = lerp(0.07, 0.55, (b + 0.5) / BUCKETS);
+        const alpha = lerp(coarse ? 0.1 : 0.07, coarse ? 0.62 : 0.55, (b + 0.5) / BUCKETS);
         ctx!.strokeStyle = `rgba(${INK},${alpha.toFixed(3)})`;
         ctx!.beginPath();
         const arr = inkBuckets[b];
@@ -241,8 +245,24 @@ export function HeroField({ className }: { className?: string }) {
       pointer.active = true;
       pointer.last = (performance.now() - t0) / 1000;
     };
-    const onLeave = () => {
+    const onLeave = (e: PointerEvent) => {
+      // Touch pointers "leave" after every tap; let touches linger until the idle timeout instead.
+      if (e.pointerType === "touch") return;
       pointer.active = false;
+    };
+    // pointermove stops once the browser starts scrolling; touchmove keeps firing (passive).
+    const onTouch = (e: TouchEvent) => {
+      const t = e.touches[0];
+      if (!t) return;
+      const rect = parent!.getBoundingClientRect();
+      pointer.tx = t.clientX - rect.left;
+      pointer.ty = t.clientY - rect.top;
+      pointer.active = true;
+      pointer.last = (performance.now() - t0) / 1000;
+    };
+    const onScroll = () => {
+      const rect = parent!.getBoundingClientRect();
+      scrollOrder = clamp(-rect.top / (rect.height * 0.6), 0, 1);
     };
     const onVisibility = () => {
       pageVisible = !document.hidden;
@@ -267,6 +287,10 @@ export function HeroField({ className }: { className?: string }) {
     resize();
     surface.addEventListener("pointermove", onMove, { passive: true });
     surface.addEventListener("pointerleave", onLeave);
+    surface.addEventListener("touchstart", onTouch, { passive: true });
+    surface.addEventListener("touchmove", onTouch, { passive: true });
+    window.addEventListener("scroll", onScroll, { passive: true });
+    onScroll();
     document.addEventListener("visibilitychange", onVisibility);
     start();
 
@@ -276,6 +300,9 @@ export function HeroField({ className }: { className?: string }) {
       io.disconnect();
       surface.removeEventListener("pointermove", onMove);
       surface.removeEventListener("pointerleave", onLeave);
+      surface.removeEventListener("touchstart", onTouch);
+      surface.removeEventListener("touchmove", onTouch);
+      window.removeEventListener("scroll", onScroll);
       document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [reduce]);
