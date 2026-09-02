@@ -1,0 +1,2 @@
+/new-version      https://luvpatel-redesign-preview.netlify.app/new-version/          200
+/new-version/*    https://luvpatel-redesign-preview.netlify.app/new-version/:splat    200
