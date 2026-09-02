@@ -8,7 +8,9 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "test": "node --test"
+    "test": "node --import ./src/__tests__/_setup.mjs --test",
+    "test:e2e": "node e2e/smoke.mjs && node e2e/journey.mjs",
+    "build:preview": "NEXT_PUBLIC_BASE_PATH=/new-version NEXT_PUBLIC_SITE_MODE=preview next build && NEXT_PUBLIC_BASE_PATH=/new-version node scripts/nest-dist.mjs"
   },
   "dependencies": {
     "framer-motion": "^12.34.0",
@@ -19,12 +21,14 @@
     "wavesurfer.js": "^7.12.1"
   },
   "devDependencies": {
+    "@eslint/eslintrc": "^3.3.7",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "^15.5.12",
+    "playwright": "^1.62.1",
     "tailwindcss": "^4",
     "typescript": "^5"
   }

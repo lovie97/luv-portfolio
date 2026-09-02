@@ -1,17 +1,13 @@
-'use client';
+"use client";
 
-import { useEffect, useRef } from 'react';
-import WaveSurfer from 'wavesurfer.js';
-import RegionsPlugin from 'wavesurfer.js/dist/plugins/regions.js';
-import { audioBufferToWav } from '@/lib/audio-utils';
+import { useEffect, useRef } from "react";
+import WaveSurfer from "wavesurfer.js";
+import RegionsPlugin, { type Region } from "wavesurfer.js/dist/plugins/regions.js";
+import { audioBufferToWav } from "@/lib/audio-utils";
 
-type WaveSurferInstance = WaveSurfer & {
-  regions: any;
-  getRegions: () => any[];
-  stop: () => void;
-  setTime: (time: number) => void;
-  pause: () => void;
-  play: () => void;
+export type WaveSurferInstance = WaveSurfer & {
+  regions: RegionsPlugin;
+  getRegions: () => Region[];
 };
 
 interface WaveformProps {
@@ -26,19 +22,48 @@ interface WaveformProps {
   blobUrlRef: React.MutableRefObject<string | null>;
 }
 
-export default function Waveform({ buffer, containerRef, zoom, onReady, onUnmount, onPlayStateChange, onTimeUpdate, onRegionChange, blobUrlRef }: WaveformProps) {
+const HUE = "245, 185, 66"; // --color-amber, the studio's personality colour
+
+/**
+ * Owns the WaveSurfer instance for one buffer. The parent remounts it (via
+ * `key`) whenever the buffer changes, which keeps instance lifecycle simple.
+ */
+export default function Waveform({
+  buffer,
+  containerRef,
+  zoom,
+  onReady,
+  onUnmount,
+  onPlayStateChange,
+  onTimeUpdate,
+  onRegionChange,
+  blobUrlRef,
+}: WaveformProps) {
   const wsRef = useRef<WaveSurferInstance | null>(null);
   const isInternalReady = useRef(false);
+
+  /**
+   * Zoom is a multiplier of "fit to width": 1 shows the whole file, 8 shows an
+   * eighth of it per screen. This keeps the control meaningful for short clips,
+   * where a fixed pixels-per-second value would never exceed the container.
+   */
+  const applyZoom = (ws: WaveSurfer, factor: number) => {
+    const width = containerRef.current?.clientWidth ?? 0;
+    const duration = ws.getDuration();
+    if (!width || !duration) return;
+    ws.zoom((width / duration) * Math.max(1, factor));
+  };
 
   // Handle zoom changes safely
   useEffect(() => {
     if (wsRef.current && isInternalReady.current) {
       try {
-        wsRef.current.zoom(zoom);
-      } catch (e) {
-        console.warn('Zoom failed: audio not ready');
+        applyZoom(wsRef.current, zoom);
+      } catch {
+        console.warn("Zoom failed: audio not ready");
       }
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [zoom]);
 
   useEffect(() => {
@@ -51,15 +76,14 @@ export default function Waveform({ buffer, containerRef, zoom, onReady, onUnmoun
       wsRef.current.destroy();
     }
 
-    // Create new WaveSurfer instance
     const regions = RegionsPlugin.create();
     const ws = WaveSurfer.create({
       container: containerRef.current,
-      waveColor: 'rgba(255, 255, 255, 0.3)',
-      progressColor: '#ffffff',
-      cursorColor: '#ffffff',
+      waveColor: "rgba(244, 244, 242, 0.34)",
+      progressColor: `rgb(${HUE})`,
+      cursorColor: "#f4f4f2",
       cursorWidth: 1,
-      height: 180,
+      height: window.innerWidth < 640 ? 150 : 200,
       barWidth: 2,
       barGap: 1,
       barRadius: 2,
@@ -69,89 +93,75 @@ export default function Waveform({ buffer, containerRef, zoom, onReady, onUnmoun
     });
 
     // Ensure container handles horizontal scroll when zoomed
-    if (containerRef.current) {
-      containerRef.current.style.overflowX = 'auto';
-      containerRef.current.style.overflowY = 'hidden';
-    }
+    containerRef.current.style.overflowX = "auto";
+    containerRef.current.style.overflowY = "hidden";
 
     // Generate blob URL for this load
     const blobUrl = URL.createObjectURL(audioBufferToWav(buffer));
     blobUrlRef.current = blobUrl;
-    
-    // Handle the load promise to catch AbortErrors
-    ws.load(blobUrl).catch((err) => {
-      if (err.name === 'AbortError') return;
-      console.error('WaveSurfer load error:', err);
+
+    ws.load(blobUrl).catch((err: unknown) => {
+      if (err instanceof Error && err.name === "AbortError") return;
+      console.error("WaveSurfer load error:", err);
     });
 
-    let activeRegion: any = null;
-    regions.enableDragSelection({
-      color: 'rgba(255, 255, 255, 0.1)',
-    });
+    regions.enableDragSelection({ color: `rgba(${HUE}, 0.12)` });
 
-    regions.on('region-created', (region: any) => {
-      // Clear previous region when starting a new selection
-      regions.getRegions().forEach((r: any) => {
+    regions.on("region-created", (region: Region) => {
+      // Only one selection at a time
+      regions.getRegions().forEach((r) => {
         if (r !== region) r.remove();
       });
-      
-      activeRegion = region;
-      region.setOptions({
-        color: 'rgba(255, 255, 255, 0.2)',
-        borderColor: 'rgba(255, 255, 255, 0.5)',
-        borderWidth: 1,
-      });
+      region.setOptions({ color: `rgba(${HUE}, 0.18)` });
       onRegionChange({ start: region.start, end: region.end });
     });
 
-    regions.on('region-updated', (region: any) => {
+    regions.on("region-updated", (region: Region) => {
       onRegionChange({ start: region.start, end: region.end });
     });
 
-    ws.on('timeupdate', (time: number) => onTimeUpdate(time));
-    ws.on('play', () => onPlayStateChange(true));
-    ws.on('pause', () => onPlayStateChange(false));
-    ws.on('finish', () => onPlayStateChange(false));
+    ws.on("timeupdate", (time: number) => onTimeUpdate(time));
+    ws.on("play", () => onPlayStateChange(true));
+    ws.on("pause", () => onPlayStateChange(false));
+    ws.on("finish", () => onPlayStateChange(false));
 
     // Double-click to clear selection
-    ws.on('dblclick', () => {
-      regions.getRegions().forEach((r: any) => r.remove());
-      activeRegion = null;
+    ws.on("dblclick", () => {
+      regions.getRegions().forEach((r) => r.remove());
       onRegionChange(null);
     });
 
-    // Add getRegions method and regions to the ws object
     const wsWithRegions = Object.assign(ws, {
       getRegions: () => regions.getRegions(),
-      regions: regions
+      regions,
     }) as WaveSurferInstance;
-    
+
     wsRef.current = wsWithRegions;
-    
-    ws.on('ready', () => {
+
+    ws.on("ready", () => {
       isInternalReady.current = true;
-      // Apply initial zoom if needed
-      if (zoom > 0) ws.zoom(zoom);
+      if (zoom > 1) applyZoom(ws, zoom);
       onReady(wsWithRegions);
     });
 
-    // Cleanup on unmount
     return () => {
       isInternalReady.current = false;
       const currentWs = wsRef.current;
       wsRef.current = null;
-      
+
       if (blobUrlRef.current) {
         URL.revokeObjectURL(blobUrlRef.current);
         blobUrlRef.current = null;
       }
-      
+
       if (currentWs) {
         currentWs.destroy();
       }
       onUnmount();
     };
-  }, [buffer, onReady, onUnmount, onPlayStateChange, onTimeUpdate, onRegionChange, blobUrlRef]);
+    // `zoom` is intentionally excluded: it is applied by the effect above.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [buffer, onReady, onUnmount, onPlayStateChange, onTimeUpdate, onRegionChange, blobUrlRef, containerRef]);
 
   return null;
 }

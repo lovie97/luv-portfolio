@@ -1,14 +1,18 @@
-import { test } from 'node:test';
-import assert from 'node:assert';
-import pkg from '../../package.json' with { type: 'json' };
+import { test } from "node:test";
+import assert from "node:assert";
+import pkg from "../../package.json" with { type: "json" };
 
-test('project-init: dependencies are present', () => {
-  assert.ok(pkg.dependencies['next'], 'next should be installed');
-  assert.ok(pkg.dependencies['framer-motion'], 'framer-motion should be installed');
-  assert.ok(pkg.dependencies['lucide-react'], 'lucide-react should be installed');
-  assert.ok(pkg.devDependencies['tailwindcss'], 'tailwindcss should be installed');
+test("project: core dependencies are present", () => {
+  for (const dep of ["next", "react", "react-dom", "framer-motion", "lucide-react", "wavesurfer.js"]) {
+    assert.ok(pkg.dependencies[dep as keyof typeof pkg.dependencies], `${dep} should be a dependency`);
+  }
+  assert.ok(pkg.devDependencies["tailwindcss"], "tailwindcss should be installed");
 });
 
-test('project-init: next version is 15', () => {
-  assert.ok(pkg.dependencies['next'].startsWith('^15') || pkg.dependencies['next'].startsWith('15'), 'should be Next.js 15');
+test("project: stays on Next.js 15 with static export", async () => {
+  assert.match(pkg.dependencies["next"], /^\^?15/);
+  const { readFile } = await import("node:fs/promises");
+  const config = await readFile(new URL("../../next.config.ts", import.meta.url), "utf8");
+  assert.match(config, /output:\s*['"]export['"]/, "static export must stay enabled for Netlify");
+  assert.match(config, /distDir:\s*['"]dist['"]/, "publish directory must remain dist");
 });

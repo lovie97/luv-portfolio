@@ -1,18 +1,25 @@
-import { defineConfig, globalIgnores } from "eslint/config";
-import nextVitals from "eslint-config-next/core-web-vitals";
-import nextTs from "eslint-config-next/typescript";
+import { FlatCompat } from "@eslint/eslintrc";
 
-const eslintConfig = defineConfig([
-  ...nextVitals,
-  ...nextTs,
-  // Override default ignores of eslint-config-next.
-  globalIgnores([
-    // Default ignores of eslint-config-next:
-    ".next/**",
-    "out/**",
-    "build/**",
-    "next-env.d.ts",
-  ]),
-]);
+// eslint-config-next 15.x ships eslintrc-style configs; bridge them into flat config.
+const compat = new FlatCompat({ baseDirectory: import.meta.dirname });
+
+const eslintConfig = [
+  ...compat.extends("next/core-web-vitals", "next/typescript"),
+  {
+    ignores: [
+      ".next/**",
+      "dist/**",
+      "out/**",
+      "build/**",
+      "next-env.d.ts",
+      // Vendored, pre-built Typewriter app
+      "public/**",
+      // Separate Express/yt-dlp service with its own package.json (CommonJS)
+      "backend/**",
+      // Playwright screenshots
+      "e2e/output/**",
+    ],
+  },
+];
 
 export default eslintConfig;

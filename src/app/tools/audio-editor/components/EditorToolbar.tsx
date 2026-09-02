@@ -1,7 +1,7 @@
-'use client';
+"use client";
 
-import { Play, Pause, SkipBack, Scissors, Crop, ArrowDownToLine, Undo2, Redo2, ZoomIn } from 'lucide-react';
-import { formatTime } from '@/lib/audio-utils';
+import { ArrowLeftToLine, ArrowRightToLine, Crop, Pause, Play, Redo2, Scissors, SkipBack, Undo2, ZoomIn } from "lucide-react";
+import { cn } from "@/lib/utils";
 
 interface EditorToolbarProps {
   isPlaying: boolean;
@@ -26,13 +26,61 @@ interface EditorToolbarProps {
   onFadeInChange: (val: number) => void;
   onFadeOutChange: (val: number) => void;
   onZoomChange: (val: number) => void;
+  /** Mark the current playhead as the selection start / end (touch + keyboard friendly). */
+  onMarkStart: () => void;
+  onMarkEnd: () => void;
 }
 
+function Sep() {
+  return <span className="mx-1 hidden h-6 w-px bg-line-2 sm:block" aria-hidden="true" />;
+}
+
+function FadeControl({
+  id,
+  label,
+  value,
+  onChange,
+  onApply,
+  disabled,
+}: {
+  id: string;
+  label: string;
+  value: number;
+  onChange: (v: number) => void;
+  onApply: () => void;
+  disabled: boolean;
+}) {
+  return (
+    <div className="flex items-center gap-2 rounded-[var(--radius-md)] border border-line px-2.5 py-1">
+      <label htmlFor={id} className="whitespace-nowrap font-mono text-[0.7rem] uppercase tracking-wider text-ink-3">
+        {label}
+      </label>
+      <input
+        id={id}
+        type="range"
+        min={0}
+        max={5}
+        step={0.1}
+        value={value}
+        onChange={(e) => onChange(parseFloat(e.target.value))}
+        className="range w-20"
+        disabled={disabled}
+      />
+      <span className="w-8 font-mono text-[0.72rem] tabular-nums text-ink-2">{value.toFixed(1)}s</span>
+      <button type="button" onClick={onApply} disabled={disabled || value <= 0} className="ctl min-h-8 min-w-0 px-2.5 text-[0.72rem]">
+        Apply
+      </button>
+    </div>
+  );
+}
+
+/**
+ * Transport + editing controls. Every action is disabled until the waveform
+ * reports ready, and edits additionally require a selection.
+ */
 const EditorToolbar = ({
   isPlaying,
   isReady,
-  currentTime,
-  duration,
   hasRegion,
   canUndo,
   canRedo,
@@ -45,163 +93,77 @@ const EditorToolbar = ({
   onCut,
   onFadeIn,
   onFadeOut,
-  onDownload,
   onUndo,
   onRedo,
   onFadeInChange,
   onFadeOutChange,
   onZoomChange,
+  onMarkStart,
+  onMarkEnd,
 }: EditorToolbarProps) => {
   return (
-    <div className={`border border-grid-strong bg-neutral-900/40 p-4 flex items-center gap-3 flex-wrap ${!isReady ? 'opacity-50 pointer-events-none' : ''}`}>
-      {/* Playback */}
-      <div className="flex items-center gap-2">
-        <button
-          onClick={onStop}
-          disabled={!isReady}
-          className="inline-flex items-center justify-center px-3 py-2 border border-grid-strong bg-neutral-900 hover:border-accent/50 disabled:opacity-30 transition-all"
-          title="Stop & rewind"
-        >
-          <SkipBack className="w-4 h-4 text-foreground" />
+    <div className={cn("flex flex-wrap items-center gap-2 border-t border-line bg-surface/70 px-4 py-3 sm:px-6", !isReady && "opacity-70")} aria-busy={!isReady}>
+      <div role="group" aria-label="Transport" className="flex items-center gap-1.5">
+        <button type="button" onClick={onStop} disabled={!isReady} className="ctl" aria-label="Stop and rewind">
+          <SkipBack className="size-4" aria-hidden="true" />
         </button>
-        <button
-          onClick={onPlayPause}
-          disabled={!isReady}
-          className="inline-flex items-center justify-center px-3 py-2 bg-accent text-background hover:bg-accent-muted disabled:opacity-30 transition-all"
-          title={isPlaying ? 'Pause' : 'Play'}
-        >
-          {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
+        <button type="button" onClick={onPlayPause} disabled={!isReady} className="ctl ctl-hue min-w-[3.5rem]" aria-label={isPlaying ? "Pause" : "Play"}>
+          {isPlaying ? <Pause className="size-4" aria-hidden="true" /> : <Play className="size-4" aria-hidden="true" />}
         </button>
       </div>
 
-      {/* Time display */}
-      <div className="font-mono text-xs text-accent-muted px-3 min-w-[140px]">
-        <span className="text-foreground">{formatTime(currentTime)}</span>
-        <span className="mx-1">/</span>
-        <span>{formatTime(duration)}</span>
-      </div>
+      <Sep />
 
-      <div className="w-px h-6 bg-grid-strong mx-1" />
-
-      {/* Zoom */}
-      <div className="flex items-center gap-2 min-w-[150px]">
-        <ZoomIn className="w-3.5 h-3.5 text-accent-muted" />
-        <input
-          type="range"
-          min={0}
-          max={200}
-          step={1}
-          value={zoom}
-          onChange={(e) => onZoomChange(parseInt(e.target.value))}
-          className="w-24 h-1 accent-accent bg-grid-strong cursor-pointer"
-          title="Zoom"
-        />
-        <span className="text-[10px] font-mono text-accent-muted">{zoom}px</span>
-      </div>
-
-      <div className="w-px h-6 bg-grid-strong mx-1" />
-
-      {/* Edit actions */}
-      <div className="flex items-center gap-2">
-        <button
-          onClick={onUndo}
-          disabled={!canUndo}
-          className="inline-flex items-center justify-center px-3 py-2 border border-grid-strong bg-neutral-900 hover:border-accent/50 disabled:opacity-30 disabled:hover:border-grid-strong transition-all"
-          title="Undo"
-        >
-          <Undo2 className="w-4 h-4 text-foreground" />
+      <div role="group" aria-label="History" className="flex items-center gap-1.5">
+        <button type="button" onClick={onUndo} disabled={!canUndo || !isReady} className="ctl" aria-label="Undo">
+          <Undo2 className="size-4" aria-hidden="true" />
         </button>
-        <button
-          onClick={onRedo}
-          disabled={!canRedo}
-          className="inline-flex items-center justify-center px-3 py-2 border border-grid-strong bg-neutral-900 hover:border-accent/50 disabled:opacity-30 disabled:hover:border-grid-strong transition-all"
-          title="Redo"
-        >
-          <Redo2 className="w-4 h-4 text-foreground" />
+        <button type="button" onClick={onRedo} disabled={!canRedo || !isReady} className="ctl" aria-label="Redo">
+          <Redo2 className="size-4" aria-hidden="true" />
         </button>
       </div>
 
-      <div className="w-px h-6 bg-grid-strong mx-1" />
+      <Sep />
 
-      <div className="flex items-center gap-2">
-        <button
-          onClick={onTrim}
-          disabled={!hasRegion}
-          className="inline-flex items-center justify-center px-3 py-2 border border-grid-strong bg-neutral-900 hover:border-accent/50 disabled:opacity-30 disabled:hover:border-grid-strong transition-all"
-          title="Trim to selection"
-        >
-          <Crop className="w-4 h-4 text-foreground" />
-          <span className="ml-1.5 hidden sm:inline text-foreground text-xs">Trim</span>
+      <div role="group" aria-label="Selection" className="flex items-center gap-1.5">
+        <button type="button" onClick={onMarkStart} disabled={!isReady} className="ctl" title="Set selection start at the playhead (I)">
+          <ArrowLeftToLine className="size-4" aria-hidden="true" />
+          <span>Set start</span>
         </button>
-        <button
-          onClick={onCut}
-          disabled={!hasRegion}
-          className="inline-flex items-center justify-center px-3 py-2 border border-red-500/50 bg-red-500/10 hover:bg-red-500/20 disabled:opacity-30 disabled:hover:bg-red-500/10 transition-all"
-          title="Cut selection"
-        >
-          <Scissors className="w-4 h-4 text-red-400" />
-          <span className="ml-1.5 hidden sm:inline text-red-400 text-xs">Cut</span>
+        <button type="button" onClick={onMarkEnd} disabled={!isReady} className="ctl" title="Set selection end at the playhead (O)">
+          <ArrowRightToLine className="size-4" aria-hidden="true" />
+          <span>Set end</span>
         </button>
       </div>
 
-      <div className="w-px h-6 bg-grid-strong mx-1" />
+      <Sep />
 
-      {/* Faders */}
-      <div className="flex items-center gap-4 flex-wrap">
-        <div className="flex items-center gap-2">
-          <span className="text-xs text-accent-muted whitespace-nowrap font-mono">Fade In</span>
-          <input
-            type="range"
-            min={0}
-            max={5}
-            step={0.1}
-            value={fadeInDuration}
-            onChange={(e) => onFadeInChange(parseFloat(e.target.value))}
-            className="w-20 h-1 accent-accent bg-grid-strong cursor-pointer"
-          />
-          <span className="text-xs font-mono text-accent-muted w-10">{fadeInDuration.toFixed(1)}s</span>
-          <button
-            onClick={onFadeIn}
-            className="inline-flex items-center justify-center px-3 py-1.5 border border-yellow-500/50 bg-yellow-500/10 hover:bg-yellow-500/20 transition-all text-xs text-yellow-400"
-            title="Apply fade in"
-          >
-            Apply
-          </button>
-        </div>
-        <div className="flex items-center gap-2">
-          <span className="text-xs text-accent-muted whitespace-nowrap font-mono">Fade Out</span>
-          <input
-            type="range"
-            min={0}
-            max={5}
-            step={0.1}
-            value={fadeOutDuration}
-            onChange={(e) => onFadeOutChange(parseFloat(e.target.value))}
-            className="w-20 h-1 accent-accent bg-grid-strong cursor-pointer"
-          />
-          <span className="text-xs font-mono text-accent-muted w-10">{fadeOutDuration.toFixed(1)}s</span>
-          <button
-            onClick={onFadeOut}
-            className="inline-flex items-center justify-center px-3 py-1.5 border border-yellow-500/50 bg-yellow-500/10 hover:bg-yellow-500/20 transition-all text-xs text-yellow-400"
-            title="Apply fade out"
-          >
-            Apply
-          </button>
-        </div>
+      <div role="group" aria-label="Edit selection" className="flex items-center gap-1.5">
+        <button type="button" onClick={onTrim} disabled={!hasRegion || !isReady} className="ctl" title="Keep only the selection">
+          <Crop className="size-4" aria-hidden="true" />
+          <span>Trim</span>
+        </button>
+        <button type="button" onClick={onCut} disabled={!hasRegion || !isReady} className="ctl ctl-danger" title="Remove the selection">
+          <Scissors className="size-4" aria-hidden="true" />
+          <span>Cut</span>
+        </button>
       </div>
 
-      {/* Spacer */}
-      <div className="flex-1 hidden lg:block" />
+      <Sep />
 
-      {/* Download */}
-      <button
-        onClick={onDownload}
-        className="inline-flex items-center gap-2 bg-accent text-background px-4 py-3 font-mono font-bold text-xs tracking-widest hover:bg-accent-muted transition-all"
-        title="Download WAV"
-      >
-        <ArrowDownToLine className="w-4 h-4" />
-        <span>Export WAV</span>
-      </button>
+      <div role="group" aria-label="Fades" className="flex flex-wrap items-center gap-2">
+        <FadeControl id="fade-in" label="Fade in" value={fadeInDuration} onChange={onFadeInChange} onApply={onFadeIn} disabled={!isReady} />
+        <FadeControl id="fade-out" label="Fade out" value={fadeOutDuration} onChange={onFadeOutChange} onApply={onFadeOut} disabled={!isReady} />
+      </div>
+
+      <div className="ml-auto flex items-center gap-2">
+        <ZoomIn className="size-3.5 text-ink-3" aria-hidden="true" />
+        <label htmlFor="zoom" className="visually-hidden">
+          Zoom
+        </label>
+        <input id="zoom" type="range" min={1} max={16} step={0.5} value={zoom} onChange={(e) => onZoomChange(parseFloat(e.target.value))} className="range w-24 sm:w-28" disabled={!isReady} aria-valuetext={`${zoom.toFixed(1)} times`} />
+        <span className="w-10 font-mono text-[0.72rem] tabular-nums text-ink-3">{zoom.toFixed(1)}×</span>
+      </div>
     </div>
   );
 };
