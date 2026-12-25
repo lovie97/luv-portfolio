@@ -1,2 +1,4 @@
 /new-version      https://luvpatel-redesign-preview.netlify.app/new-version/          200
 /new-version/*    https://luvpatel-redesign-preview.netlify.app/new-version/:splat    200
+/jetfighter       https://jet-fighter-zeta.vercel.app/                                200
+/jetfighter/*     https://jet-fighter-zeta.vercel.app/:splat                          200
